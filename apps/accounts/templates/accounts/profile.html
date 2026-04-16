@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block content %}
+<div class="container">
+    <h1>Профиль {{ profile_user.username }}</h1>
+
+    <section style="margin: 30px 0;">
+        <h2>Мои пины ({{ created_pins.count }})</h2>
+        <div class="masonry-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px;">
+            {% for pin in created_pins %}
+                <div class="pin-card" onclick="location.href='{% url 'pins:index' %}'" style="cursor: pointer;">
+                    {% if pin.image %}
+                        <img src="{{ pin.image.url }}" style="width: 100%; border-radius: 12px;">
+                    {% endif %}
+                    <p>{{ pin.title }}</p>
+                </div>
+            {% empty %}
+                <p>Вы ещё не создали ни одного пина.</p>
+            {% endfor %}
+        </div>
+    </section>
+
+    <section>
+        <h2>Сохранённые пины ({{ saved_pins.count }})</h2>
+        <div class="masonry-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 15px;">
+            {% for pin in saved_pins %}
+                <div class="pin-card" onclick="location.href='{% url 'pins:index' %}'" style="cursor: pointer;">
+                    {% if pin.image %}
+                        <img src="{{ pin.image.url }}" style="width: 100%; border-radius: 12px;">
+                    {% endif %}
+                    <p>{{ pin.title }}</p>
+                </div>
+            {% empty %}
+                <p>Нет сохранённых пинов.</p>
+            {% endfor %}
+        </div>
+    </section>
+</div>
+{% endblock %}

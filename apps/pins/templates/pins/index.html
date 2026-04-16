@@ -1,0 +1,197 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block content %}
+<div class="container">
+    <h1>Главная лента</h1>
+    <p><a href="{% url 'pins:pin_create' %}">➕ Добавить новый пин</a></p>
+
+    <div class="masonry-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px;">
+        {% for pin in pins %}
+            <div class="pin-card" data-pin-id="{{ pin.id }}"
+                 style="background: white; border-radius: 16px; overflow: hidden; box-shadow: 0 4px 12px rgba(0,0,0,0.1); cursor: pointer;"
+                 onclick="openPinModal({{ pin.id }})">
+                {% if pin.image %}
+                    <img src="{{ pin.image.url }}" alt="{{ pin.title }}" style="width: 100%; height: auto; display: block;">
+                {% else %}
+                    <div style="background: #eee; height: 200px; display: flex; align-items: center; justify-content: center;">
+                        <span>Нет изображения</span>
+                    </div>
+                {% endif %}
+                <div style="padding: 12px;">
+                    <h3 style="margin: 0 0 8px; font-size: 1rem;">{{ pin.title }}</h3>
+                    <p style="margin: 0; color: #666; font-size: 0.8rem;">{{ pin.author.username }}</p>
+                    <p style="margin: 4px 0 0; color: #999; font-size: 0.7rem;">❤️ {{ pin.likes_count }}</p>
+                </div>
+            </div>
+        {% empty %}
+            <p>Пока нет пинов. <a href="{% url 'pins:pin_create' %}">Добавьте первый!</a></p>
+        {% endfor %}
+    </div>
+
+    {% if pins.has_other_pages %}
+    <div style="margin-top: 30px; text-align: center;">
+        {% if pins.has_previous %}
+            <a href="?page={{ pins.previous_page_number }}">← Назад</a>
+        {% endif %}
+        <span style="margin: 0 15px;">Страница {{ pins.number }} из {{ pins.paginator.num_pages }}</span>
+        {% if pins.has_next %}
+            <a href="?page={{ pins.next_page_number }}">Вперёд →</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<!-- Модальное окно -->
+<div id="pinModal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center;"
+     onclick="if(event.target === this) closePinModal()">
+    <div style="background: white; max-width: 800px; width: 90%; max-height: 90vh; border-radius: 24px; overflow: auto; box-shadow: 0 20px 40px rgba(0,0,0,0.3);">
+        <div style="display: flex; justify-content: space-between; align-items: center; padding: 16px 20px; border-bottom: 1px solid #eee;">
+            <div style="display: flex; gap: 10px;">
+                <button id="modalLikeBtn" class="action-btn">
+                    <span>❤️</span> <span id="modalLikesCount">0</span>
+                </button>
+                <button id="modalSaveBtn" class="action-btn">
+                    <span>🔖</span>
+                </button>
+            </div>
+            <button onclick="closePinModal()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer;">&times;</button>
+        </div>
+        <div style="padding: 20px;">
+            <img id="modalImage" src="" alt="" style="width: 100%; max-height: 60vh; object-fit: contain; border-radius: 12px;">
+            <h2 id="modalTitle"></h2>
+            <p id="modalDescription" style="color: #555;"></p>
+            <p>Автор: <strong id="modalAuthor"></strong></p>
+        </div>
+    </div>
+</div>
+
+<script>
+    // Получить CSRF-токен
+    function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== '') {
+            const cookies = document.cookie.split(';');
+            for (let i = 0; i < cookies.length; i++) {
+                const cookie = cookies[i].trim();
+                if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                    cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                    break;
+                }
+            }
+        }
+        return cookieValue;
+    }
+
+    // Открыть модалку
+    async function openPinModal(pinId) {
+        try {
+            const response = await fetch(`/api/pins/${pinId}/`);
+            if (!response.ok) throw new Error('Ошибка загрузки');
+            const data = await response.json();
+
+            document.getElementById('modalImage').src = data.image_url;
+            document.getElementById('modalTitle').textContent = data.title;
+            document.getElementById('modalDescription').textContent = data.description || '';
+            document.getElementById('modalAuthor').textContent = data.author_name;
+
+            const likesSpan = document.getElementById('modalLikesCount');
+            likesSpan.textContent = data.likes_count;
+
+            const likeBtn = document.getElementById('modalLikeBtn');
+            likeBtn.innerHTML = `<span>❤️</span> <span id="modalLikesCount">${data.likes_count}</span>`;
+            likeBtn.style.backgroundColor = '#f0f0f0';
+            likeBtn.style.color = 'inherit';
+
+            const saveBtn = document.getElementById('modalSaveBtn');
+            saveBtn.innerHTML = `<span>🔖</span>`;
+            saveBtn.style.backgroundColor = '#f0f0f0';
+            saveBtn.style.color = 'inherit';
+
+            document.getElementById('pinModal').style.display = 'flex';
+            window.currentPinId = pinId;
+        } catch (error) {
+            console.error('Ошибка загрузки пина:', error);
+            alert('Не удалось загрузить пин');
+        }
+    }
+
+    function closePinModal() {
+        document.getElementById('pinModal').style.display = 'none';
+    }
+
+    // Лайк
+    async function toggleLike() {
+        const pinId = window.currentPinId;
+        if (!pinId) return;
+
+        const csrftoken = getCookie('csrftoken');
+        const response = await fetch(`/api/pins/${pinId}/like/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrftoken,
+                'Content-Type': 'application/json'
+            }
+        });
+        if (!response.ok) {
+            alert('Не удалось выполнить действие. Возможно, нужно войти.');
+            return;
+        }
+        const data = await response.json();
+
+        const likeBtn = document.getElementById('modalLikeBtn');
+        const likesSpan = document.getElementById('modalLikesCount');
+        likesSpan.textContent = data.likes_count;
+
+        if (data.liked) {
+            likeBtn.innerHTML = `<span>❤️</span> <span id="modalLikesCount">${data.likes_count}</span>`;
+            likeBtn.style.backgroundColor = '#ffebf0';
+            likeBtn.style.color = '#d23669';
+        } else {
+            likeBtn.innerHTML = `<span>❤️</span> <span id="modalLikesCount">${data.likes_count}</span>`;
+            likeBtn.style.backgroundColor = '#f0f0f0';
+            likeBtn.style.color = 'inherit';
+        }
+    }
+
+    // Сохранение (упрощённый вариант — только стили)
+    async function toggleSave() {
+        const pinId = window.currentPinId;
+        if (!pinId) return;
+
+        const csrftoken = getCookie('csrftoken');
+        const response = await fetch(`/api/pins/${pinId}/save/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrftoken,
+                'Content-Type': 'application/json'
+            }
+        });
+        if (!response.ok) {
+            alert('Не удалось выполнить действие. Возможно, нужно войти.');
+            return;
+        }
+        const data = await response.json();
+
+        const saveBtn = document.getElementById('modalSaveBtn');
+        if (data.saved) {
+            saveBtn.style.backgroundColor = '#e6f0ff';
+            saveBtn.style.color = '#1e3a8a';
+        } else {
+            saveBtn.style.backgroundColor = '#f0f0f0';
+            saveBtn.style.color = 'inherit';
+        }
+    }
+
+    // Привязка событий
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('modalLikeBtn').addEventListener('click', toggleLike);
+        document.getElementById('modalSaveBtn').addEventListener('click', toggleSave);
+    });
+
+    // Закрытие по Escape
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') closePinModal();
+    });
+</script>
+{% endblock %}
